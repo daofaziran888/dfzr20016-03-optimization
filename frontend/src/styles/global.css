@@ -251,3 +251,35 @@ h2 {
     max-height: 90dvh;
   }
 }
+
+/* 词库命中回执、调权记录等结构化字段：限制单元格宽高，悬停可看完整 JSON。 */
+.cell-wrap {
+  max-width: 260px;
+  vertical-align: top;
+}
+.structured-cell {
+  display: block;
+  max-width: 240px;
+  max-height: 7.5em;
+  overflow: hidden;
+  position: relative;
+  cursor: help;
+}
+.structured-cell pre {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-muted, #475569);
+}
+.structured-cell::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 2.5em;
+  height: 1.5em;
+  background: linear-gradient(to right, rgb(255 255 255 / 0), #fff);
+}

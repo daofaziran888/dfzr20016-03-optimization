@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/triage", tags=["反馈分拣"])
@@ -172,6 +172,15 @@ class InquiryWithPredict(BaseModel):
     负责人: str = "系统"
 
 
+class WeightAdjust(BaseModel):
+    匹配权重: float
+    调整原因: str = ""
+
+
+class PreviewInput(BaseModel):
+    text: str = Field(min_length=2, max_length=1500, pattern=r"\S")
+
+
 @router_feature.post("/inquiry-with-predict")
 def inquiry_with_predict(item: InquiryWithPredict):
     """一站式登记咨询并自动触发意图预测。"""
@@ -270,3 +279,57 @@ def agent_workload():
     from app.services.agent import AgentService
     svc = AgentService()
     return svc.get_agent_workload()
+
+
+@router_feature.post("/keyword-lib/{entry_id}/adjust-weight")
+def adjust_keyword_weight(entry_id: int, item: WeightAdjust):
+    """管理员在评分范围内调整关键词权重，只影响新词库生效后的预测。"""
+    from app.services.keyword_lib import KeywordLibService
+    entry, message = KeywordLibService().adjust_weight(
+        entry_id, item.匹配权重, item.调整原因)
+    if entry is None:
+        raise HTTPException(422, message)
+    return {"ok": True, "message": message, "entry": entry}
+
+
+@router_feature.post("/predict-preview")
+def predict_preview(item: PreviewInput):
+    """不落库的试预测：返回词库命中回执，供客服核对每笔词库记录的来历与权重。"""
+    from app.services.intent_predict import IntentPredictService
+    result = IntentPredictService().predict_intent(item.text.strip())
+    return result
+
+
+@router_feature.get("/intent-predict/{prediction_id}/receipt")
+def prediction_receipt(prediction_id: int):
+    """读取某笔预测冻结的词库命中回执。"""
+    from app.services.intent_predict import IntentPredictService
+    receipt = IntentPredictService().get_prediction_receipt(prediction_id)
+    if receipt is None:
+        raise HTTPException(404, "预测结果不存在或已归档")
+    return receipt
+
+
+@router_feature.get("/human-review/{review_id}/receipt")
+def review_receipt(review_id: int):
+    """人工复核沿同一份词库命中回执决定维持或修正。"""
+    from app.store import store
+    review = store.find("human_review", review_id)
+    if review is None:
+        raise HTTPException(404, "复核记录不存在或已归档")
+    return {
+        "review_id": review_id,
+        "登记编号": review.get("登记编号"),
+        "关联预测编号": review.get("关联预测编号"),
+        "原预测分类": review.get("原预测分类"),
+        "人工判定": review.get("人工判定"),
+        "复核结论": review.get("复核结论"),
+        "词库命中回执": review.get("词库命中回执"),
+    }
+
+
+@router_feature.get("/keyword-snapshot")
+def keyword_snapshot():
+    """查看当前生效词库快照的版本、权重范围与剔除记录。"""
+    from app.services.keyword_snapshot import build_keyword_snapshot
+    return build_keyword_snapshot()

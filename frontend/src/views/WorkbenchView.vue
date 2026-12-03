@@ -47,7 +47,12 @@
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
-          <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
+          <td v-for="column in meta.fields" :key="column" class="cell-wrap">
+            <span v-if="isStructured(row[column])" class="structured-cell" :title="formatCell(row[column])">
+              <pre>{{ formatCell(row[column]) }}</pre>
+            </span>
+            <span v-else>{{ row[column] ?? '—' }}</span>
+          </td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
             <button
@@ -86,6 +91,35 @@
       </form>
     </div>
 
+    <div v-if="showWeightModal" class="modal-backdrop" data-testid="weight-modal">
+      <form class="modal" @submit.prevent="submitWeight">
+        <h3>调整关键词权重</h3>
+        <p class="page-desc">仅已确认关键词可调权，新权重只影响新词库生效后的预测，历史预测回执保持不变。</p>
+        <label class="create-field">
+          <span>关键词</span>
+          <input :value="weightTarget?.['关键词']" disabled />
+        </label>
+        <label class="create-field">
+          <span>当前权重</span>
+          <input :value="weightTarget?.['匹配权重']" disabled />
+        </label>
+        <label class="create-field">
+          <span>新的匹配权重</span>
+          <input v-model="weightForm.匹配权重" data-testid="weight-input" type="number" step="0.1" required />
+        </label>
+        <label class="create-field">
+          <span>调整原因</span>
+          <input v-model="weightForm.调整原因" data-testid="weight-reason" placeholder="例如：退款侧提高区分度" />
+        </label>
+        <div class="page-actions">
+          <button class="btn" type="button" @click="showWeightModal = false">取消</button>
+          <button class="btn primary" data-testid="submit-weight" type="submit" :disabled="creating">
+            {{ creating ? '提交中…' : '确认调权' }}
+          </button>
+        </div>
+      </form>
+    </div>
+
     <footer class="page-foot">
       <span>共 {{ total }} 条{{ meta.name }}记录</span>
       <span v-if="errorMessage" class="error-text">{{ errorMessage }}</span>
@@ -97,6 +131,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import {
+  adjustKeywordWeight,
   createEntry,
   downloadEntries,
   listEntries,
@@ -115,6 +150,19 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+const showWeightModal = ref(false)
+const weightTarget = ref<EntryRow | null>(null)
+const weightForm = ref<{ 匹配权重: string; 调整原因: string }>({ 匹配权重: '', 调整原因: '' })
+
+function isStructured(value: unknown): value is object {
+  return typeof value === 'object' && value !== null
+}
+
+function formatCell(value: unknown): string {
+  if (value === null || value === undefined || value === '') return '—'
+  if (typeof value === 'string') return value
+  return JSON.stringify(value, null, 2)
+}
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -167,12 +215,38 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  if (action === '调整权重') {
+    weightTarget.value = row
+    weightForm.value = { 匹配权重: String(row['匹配权重'] ?? ''), 调整原因: '' }
+    showWeightModal.value = true
+    return
+  }
   try {
     const result = await applyAction(meta.key, Number(row.id), action)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  }
+}
+
+async function submitWeight() {
+  if (!weightTarget.value) return
+  creating.value = true
+  errorMessage.value = ''
+  try {
+    const result = await adjustKeywordWeight(
+      Number(weightTarget.value.id),
+      Number(weightForm.value.匹配权重),
+      weightForm.value.调整原因,
+    )
+    if (!result.ok) throw new Error(result.message)
+    showWeightModal.value = false
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '权重调整失败'
+  } finally {
+    creating.value = false
   }
 }
 

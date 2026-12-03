@@ -79,6 +79,8 @@ class LabelToolService(BaseModuleService):
                 "所属类别": category,
                 "匹配权重": "1.0",
                 "添加日期": date.today().strftime("%Y-%m-%d"),
+                "导入批次": f"标注同步 LABE-{label['id']:04d}",
+                "权重调整记录": [],
                 "登记编号": f"KEYW-{kw_id:04d}",
                 "负责人": label.get("标注人员", "系统"),
                 "生效版本": "v1.0",

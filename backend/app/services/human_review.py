@@ -13,7 +13,8 @@ class HumanReviewService(BaseModuleService):
     ENTITY = "复核记录"
     OPERATION_TERM = "提交复核"
     ACTION_HOLD = None
-    LIST_FIELDS = ["原预测分类", "人工判定", "修正原因", "复核人", "登记编号", "负责人", "生效版本", "备注说明"]
+    LIST_FIELDS = ["原预测分类", "人工判定", "修正原因", "复核人", "关联预测编号", "词库命中回执",
+                   "登记编号", "负责人", "生效版本", "备注说明"]
     REQUIRED_FIELDS = ["原预测分类", "人工判定", "修正原因"]
     STATUS_ORDER = ["草稿", "待确认", "已确认", "已撤回"]
     ACTION_RULES = {"提交复核": "已确认", "提交确认": "待确认", "撤回记录": "已撤回"}
@@ -43,6 +44,10 @@ class HumanReviewService(BaseModuleService):
                 entry["abnormal"] = True
             else:
                 entry["abnormal"] = False
+            # 沿同一份词库命中回执给出结论：维持原归类或人工修正，回执本身保持冻结。
+            entry["复核结论"] = (
+                "修正归类" if entry.get("人工判定") != entry.get("原预测分类") else "维持原归类"
+            )
             entry["复核人"] = entry.get("复核人") or entry.get("负责人", "系统")
             entry["status"] = "已确认"
             entry["pending"] = False

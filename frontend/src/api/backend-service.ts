@@ -46,6 +46,31 @@ export async function runAction(
   return await response.json()
 }
 
+export async function adjustKeywordWeight(
+  id: number,
+  匹配权重: number,
+  调整原因 = '',
+): Promise<{ ok: boolean; message: string; entry?: EntryRow }> {
+  const response = await request(`/api/feature/keyword-lib/${id}/adjust-weight`, {
+    method: 'POST',
+    body: JSON.stringify({ 匹配权重, 调整原因 }),
+  })
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({ detail: '权重调整失败' }))
+    throw new Error(detail.detail ?? '权重调整失败')
+  }
+  return await response.json()
+}
+
+export async function predictPreview(text: string): Promise<EntryRow> {
+  const response = await request('/api/feature/predict-preview', {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  })
+  if (!response.ok) throw new Error('试预测失败')
+  return await response.json()
+}
+
 export async function downloadEntries(
   key: string,
   filters: Record<string, string> = {},

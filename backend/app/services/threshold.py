@@ -20,7 +20,8 @@ class ThresholdService(BaseModuleService):
     NEGATIVE_ACTIONS = ["撤回记录"]
 
     VALID_PARAMS = ["min_confidence", "confidence_margin", "sla_first_response", "sla_resolution",
-                    "max_batch_size", "quality_sample_rate"]
+                    "max_batch_size", "quality_sample_rate",
+                    "keyword_weight_min", "keyword_weight_max"]
 
     def _create_entry(self, values: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
         missing = [f for f in self.REQUIRED_FIELDS if not str(values.get(f) or "").strip()]

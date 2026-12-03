@@ -56,19 +56,25 @@ class InquiryService(BaseModuleService):
         pred_text = result.get("预测分类", "未分类")
         pred_score = result.get("置信度分数", 0)
         needs_review = result.get("需人工复核", False)
+        # 冻结实际分流时的词库来历与权重；之后调权/撤回不回改这笔预测。
+        snapshot_version = result.get("词库快照版本", "")
+        hit_receipt = result.get("词库命中回执")
 
         # 创建意图预测记录
         with store.edit("intent_predict"):
             pred_rows = store.rows("intent_predict")
             pred_id = max((int(row.get("id", 0)) for row in pred_rows), default=0) + 1
             now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M")
+            pred_code = f"INTE-{pred_id:04d}"
             pred_rows.append({
                 "id": pred_id,
                 "原始咨询": text,
                 "预测分类": str(pred_text),
                 "置信度分数": str(pred_score),
                 "预测时间": now,
-                "登记编号": f"INTE-{pred_id:04d}",
+                "词库快照版本": snapshot_version,
+                "词库命中回执": hit_receipt,
+                "登记编号": pred_code,
                 "负责人": inquiry.get("负责人", ""),
                 "生效版本": "v1.0",
                 "备注说明": f"自动触发预测 咨询INQU-{inquiry['id']:04d}"
@@ -78,7 +84,7 @@ class InquiryService(BaseModuleService):
                 "abnormal": needs_review,
             })
 
-        # 低置信度自动创建人工复核记录
+        # 低置信度自动创建人工复核记录，并沿同一份词库命中回执供复核员核对维持或修正。
         if needs_review:
             with store.edit("human_review"):
                 review_rows = store.rows("human_review")
@@ -89,6 +95,8 @@ class InquiryService(BaseModuleService):
                     "人工判定": "",
                     "修正原因": "低置信度自动转复核",
                     "复核人": "",
+                    "关联预测编号": pred_code,
+                    "词库命中回执": hit_receipt,
                     "登记编号": f"HUMA-{rev_id:04d}",
                     "负责人": inquiry.get("负责人", ""),
                     "生效版本": "v1.0",
